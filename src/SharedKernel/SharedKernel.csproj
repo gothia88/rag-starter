@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>RagStarter.SharedKernel</RootNamespace>
+    <AssemblyName>RagStarter.SharedKernel</AssemblyName>
+  </PropertyGroup>
+
+</Project>

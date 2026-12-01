@@ -1,0 +1,173 @@
+@page "/"
+@rendermode InteractiveServer
+@inject RagApiClient Api
+
+<PageTitle>Chat · RagStarter</PageTitle>
+
+<div class="page">
+    <header class="page-header">
+        <div>
+            <h1>Ask your documents</h1>
+            <p class="muted">Answers are grounded in the documents you uploaded, with citations.</p>
+        </div>
+        <button class="ghost" @onclick="ResetAsync" disabled="@(_isStreaming || _turns.Count == 0)">New chat</button>
+    </header>
+
+    @if (_error is not null)
+    {
+        <div class="alert">@_error</div>
+    }
+
+    <div class="chat">
+        @if (_turns.Count == 0)
+        {
+            <div class="empty">
+                <p>Nothing asked yet.</p>
+                <p class="muted">
+                    Upload a file on the <a href="/documents">Documents</a> page, then ask something like
+                    “What is this document about?”.
+                </p>
+            </div>
+        }
+
+        @foreach (Turn turn in _turns)
+        {
+            <article class="bubble @turn.Role">
+                <div class="bubble-role">@(turn.Role == "user" ? "You" : "Assistant")</div>
+                <div class="bubble-text">@turn.Text</div>
+
+                @if (turn.Citations.Count > 0)
+                {
+                    <div class="citations">
+                        @for (int i = 0; i < turn.Citations.Count; i++)
+                        {
+                            CitationDto citation = turn.Citations[i];
+                            <details>
+                                <summary>
+                                    <span class="cite-index">[@(i + 1)]</span>
+                                    @citation.FileName · chunk @(citation.ChunkIndex + 1)
+                                    <span class="muted">· score @citation.Score.ToString("0.000")</span>
+                                </summary>
+                                <pre>@citation.Text</pre>
+                            </details>
+                        }
+                    </div>
+                }
+            </article>
+        }
+
+        @if (_isStreaming && !_turns.Any(t => t.Role == "assistant" && string.IsNullOrEmpty(t.Text)))
+        {
+            <div class="thinking">Thinking…</div>
+        }
+    </div>
+
+    <form class="composer" @onsubmit="AskAsync" @onsubmit:preventDefault>
+        <textarea @bind="_question"
+                  @bind:event="oninput"
+                  placeholder="Ask a question about your documents… (Enter to send, Shift+Enter for a new line)"
+                  rows="3"
+                  disabled="@_isStreaming"
+                  @onkeydown="OnKeyDown"></textarea>
+        <button type="submit" disabled="@(_isStreaming || string.IsNullOrWhiteSpace(_question))">
+            @(_isStreaming ? "Answering…" : "Send")
+        </button>
+    </form>
+</div>
+
+@code {
+    private readonly List<Turn> _turns = [];
+    private readonly CancellationTokenSource _cts = new();
+
+    private string _question = string.Empty;
+    private string? _error;
+    private bool _isStreaming;
+    private Guid? _conversationId;
+
+    private async Task AskAsync()
+    {
+        if (_isStreaming || string.IsNullOrWhiteSpace(_question))
+        {
+            return;
+        }
+
+        string question = _question.Trim();
+        _question = string.Empty;
+        _error = null;
+
+        _turns.Add(new Turn { Role = "user", Text = question });
+
+        Turn answer = new() { Role = "assistant" };
+        _turns.Add(answer);
+        _isStreaming = true;
+
+        try
+        {
+            await foreach (ChatEventDto streamEvent in Api.StreamChatAsync(
+                new ChatRequestDto(_conversationId, question), _cts.Token))
+            {
+                switch (streamEvent.Kind)
+                {
+                    case "Citations":
+                        answer.Citations.Clear();
+                        if (streamEvent.Citations is not null)
+                        {
+                            answer.Citations.AddRange(streamEvent.Citations);
+                        }
+
+                        break;
+
+                    case "Delta":
+                        answer.Text += streamEvent.Text;
+                        break;
+
+                    case "Completed":
+                        _conversationId = streamEvent.ConversationId ?? _conversationId;
+                        break;
+
+                    case "Error":
+                        _error = streamEvent.Text;
+                        break;
+                }
+
+                StateHasChanged();
+            }
+        }
+        catch (Exception exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _isStreaming = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter" && !args.ShiftKey)
+        {
+            await AskAsync();
+        }
+    }
+
+    private Task ResetAsync()
+    {
+        _turns.Clear();
+        _conversationId = null;
+        _error = null;
+        _question = string.Empty;
+
+        return Task.CompletedTask;
+    }
+
+    private sealed class Turn
+    {
+        public string Role { get; init; } = "user";
+
+        public string Text { get; set; } = string.Empty;
+
+        public List<CitationDto> Citations { get; } = [];
+    }
+}

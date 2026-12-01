@@ -1,0 +1,11 @@
+<Solution>
+  <Project Path="src/SharedKernel/SharedKernel.csproj" />
+  <Project Path="src/Domain/Domain.csproj" />
+  <Project Path="src/Application/Application.csproj" />
+  <Project Path="src/Infrastructure/Infrastructure.csproj" />
+  <Project Path="src/Api/Api.csproj" />
+  <Project Path="src/Web/Web.csproj" />
+  <Project Path="tests/RagStarter.ArchitectureTests/RagStarter.ArchitectureTests.csproj" />
+  <Project Path="tests/RagStarter.UnitTests/RagStarter.UnitTests.csproj" />
+  <Project Path="tests/RagStarter.IntegrationTests/RagStarter.IntegrationTests.csproj" />
+</Solution>

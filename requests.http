@@ -1,0 +1,41 @@
+@base = http://localhost:5080
+
+### Health
+GET {{base}}/health
+
+### Upload a document (multipart/form-data)
+# VS Code REST Client / JetBrains HTTP client support this form syntax.
+# From a terminal:
+#   curl -F "file=@C:\path\to\policy.md;type=text/markdown" {{base}}/api/documents
+POST {{base}}/api/documents
+Content-Type: multipart/form-data; boundary=----RagBoundary
+
+------RagBoundary
+Content-Disposition: form-data; name="file"; filename="policy.md"
+Content-Type: text/markdown
+
+# Refund policy
+
+Refunds are processed within five business days of approval.
+Contact support if a refund takes longer.
+
+------RagBoundary--
+
+### List documents
+GET {{base}}/api/documents
+
+### Ask a question (streams Server-Sent Events)
+POST {{base}}/api/chat/stream
+Content-Type: application/json
+
+{
+  "conversationId": null,
+  "question": "How long do refunds take?",
+  "topK": 5
+}
+
+### Replay a conversation (replace with the id from the stream)
+GET {{base}}/api/chat/conversations/00000000-0000-0000-0000-000000000000
+
+### Delete a document
+DELETE {{base}}/api/documents/00000000-0000-0000-0000-000000000000

@@ -1,0 +1,24 @@
+@inherits LayoutComponentBase
+
+<div class="app">
+    <aside class="sidebar">
+        <div class="brand">
+            <span class="dot"></span> RagStarter
+        </div>
+        <nav>
+            <NavLink href="/" Match="NavLinkMatch.All">Chat</NavLink>
+            <NavLink href="/documents">Documents</NavLink>
+        </nav>
+        <div class="sidebar-footer">
+            .NET 10 · Microsoft.Extensions.AI · local models
+        </div>
+    </aside>
+
+    <main class="content">
+        @Body
+    </main>
+</div>
+
+<div id="blazor-error-ui">
+    An unhandled error has occurred. <a href="">Reload</a>
+</div>

@@ -1,0 +1,152 @@
+@page "/documents"
+@rendermode InteractiveServer
+@inject RagApiClient Api
+
+<PageTitle>Documents · RagStarter</PageTitle>
+
+<div class="page">
+    <header class="page-header">
+        <div>
+            <h1>Documents</h1>
+            <p class="muted">Supported: .txt, .md, .csv, .json, .pdf · max 20 MB</p>
+        </div>
+    </header>
+
+    @if (_error is not null)
+    {
+        <div class="alert">@_error</div>
+    }
+
+    @if (_message is not null)
+    {
+        <div class="success">@_message</div>
+    }
+
+    <div class="upload">
+        <label class="dropzone">
+            <InputFile OnChange="OnUploadAsync" accept=".txt,.md,.markdown,.csv,.json,.log,.pdf" multiple />
+            <span>@(_isUploading ? "Indexing…" : "Choose files to upload")</span>
+        </label>
+    </div>
+
+    @if (_isLoading)
+    {
+        <p class="muted">Loading…</p>
+    }
+    else if (_documents.Count == 0)
+    {
+        <p class="muted">No documents yet. Upload one to start asking questions.</p>
+    }
+    else
+    {
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>File</th>
+                    <th>Chunks</th>
+                    <th>Size</th>
+                    <th>Status</th>
+                    <th>Uploaded</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (DocumentDto document in _documents)
+                {
+                    <tr>
+                        <td>@document.FileName</td>
+                        <td>@document.ChunkCount</td>
+                        <td>@FormatSize(document.SizeInBytes)</td>
+                        <td>
+                            <span class="badge @document.Status.ToLowerInvariant()">@document.Status</span>
+                        </td>
+                        <td>@document.UploadedAt.ToLocalTime().ToString("g")</td>
+                        <td class="right">
+                            <button class="ghost danger" @onclick="() => DeleteAsync(document.Id)">Delete</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+@code {
+    private const long MaxFileSize = 20 * 1024 * 1024;
+
+    private readonly List<DocumentDto> _documents = [];
+
+    private bool _isLoading = true;
+    private bool _isUploading;
+    private string? _error;
+    private string? _message;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _error = null;
+
+        try
+        {
+            _documents.Clear();
+            _documents.AddRange(await Api.GetDocumentsAsync());
+        }
+        catch (Exception exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task OnUploadAsync(InputFileChangeEventArgs args)
+    {
+        _isUploading = true;
+        _error = null;
+        _message = null;
+
+        try
+        {
+            foreach (IBrowserFile file in args.GetMultipleFiles())
+            {
+                await using Stream stream = file.OpenReadStream(MaxFileSize);
+
+                await Api.UploadAsync(stream, file.Name, file.ContentType);
+                _message = $"Indexed {file.Name}.";
+            }
+        }
+        catch (Exception exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _isUploading = false;
+            await LoadAsync();
+        }
+    }
+
+    private async Task DeleteAsync(Guid documentId)
+    {
+        try
+        {
+            await Api.DeleteDocumentAsync(documentId);
+            await LoadAsync();
+        }
+        catch (Exception exception)
+        {
+            _error = exception.Message;
+        }
+    }
+
+    private static string FormatSize(long bytes) => bytes switch
+    {
+        < 1024 => $"{bytes} B",
+        < 1024 * 1024 => $"{bytes / 1024.0:0.0} KB",
+        _ => $"{bytes / 1024.0 / 1024.0:0.0} MB",
+    };
+}
